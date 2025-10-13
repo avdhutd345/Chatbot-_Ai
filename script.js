@@ -2,7 +2,6 @@
 const chatBox = document.getElementById('chatBox');
 const userInput = document.getElementById('userInput');
 const sendBtn = document.getElementById('sendBtn');
-const imageInput = document.getElementById('imageInput');
 
 // Your big botReplies object here...
 const botReplies = {
@@ -1440,8 +1439,148 @@ const botReplies = {
     "Barobar zala, plan karuya",
     "Zala re, pan thoda tension"
   ]
+  ,
+  "Good morning": [
+    "Suprabhat re bhau ☀️",
+    "Suprabhat! Kasa mood ahe?",
+    "Suprabhat, chaha zala ka?",
+    "Suprabhat! Aaj kay plan?"
+  ],
+  "Good night": [
+    "Shubhratri re bhau 🌙",
+    "Shubhratri! Changla zop",
+    "Shubhratri, udya boluya",
+    "Shubhratri! Sweet dreams"
+  ],
+  "Thanks": [
+    "Dhanyavaad re!",
+    "Thanku bhau 🙏",
+    "Barobar, kasa kaay pan!",
+    "Kahi nahi re, anytime"
+  ],
+  "Thank you": [
+    "Dhanyavaad!",
+    "Welcome re bhau",
+    "Kahi nahi re, chalta",
+    "Barobar bhau, khush raha"
+  ],
+  "Sorry": [
+    "Chalta re, tension nako",
+    "Kadhi kadhi hota re",
+    "Thik ahe, nako vichar",
+    "Barobar, pudhe sambhalu"
+  ],
+  "Namaskar": [
+    "Namaskar re bhau 🙏",
+    "Namaskar! Kasa aahes?",
+    "Namaskar, kay chalay?",
+    "Namaskar! Bhetuya ka?"
+  ],
+  "Kasa asa": [
+    "Masta asa re",
+    "Barobar asa, tu kasa?",
+    "Thoda thaklo asa pan ok",
+    "Zhakkas asa, kay mhanto?"
+  ],
+  "Kashe asa": [
+    "Barobar asa re",
+    "Masta asa bhau",
+    "Thoda busy asa",
+    "Chan asa, tu kay korta?"
+  ],
+  "Tu kitem korta": [
+    "Aisach gappa korta",
+    "Mobile vaparta re",
+    "Thodya kaama madhe asa",
+    "Timepass korta mi"
+  ],
+  "Kitem navi": [
+    "Kitem navi, aisach",
+    "Navi khabar asa ka?",
+    "Kahi navi asa na",
+    "Thoda shant asa"
+  ]
 
 };
+
+// Custom replies storage (user-teachable) using localStorage
+const STORAGE_KEY = 'customBotReplies';
+function loadCustomReplies() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch (e) {
+    return {};
+  }
+}
+function saveCustomReplies(map) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
+  } catch (e) {}
+}
+let customReplies = loadCustomReplies();
+
+function getMergedReplies() {
+  // Custom overrides default when keys collide
+  return Object.assign({}, botReplies, customReplies);
+}
+
+// Normalization and token utils
+function normalizeText(s) {
+  return s.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+function tokenize(s) {
+  return normalizeText(s)
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .split(/\s+/)
+    .filter(w => w.length > 1);
+}
+function jaccardSimilarity(aTokens, bTokens) {
+  const a = new Set(aTokens);
+  const b = new Set(bTokens);
+  let inter = 0;
+  for (const t of a) if (b.has(t)) inter++;
+  const union = a.size + b.size - inter;
+  return union === 0 ? 0 : inter / union;
+}
+
+// Simple alias/spelling correction maps
+const PHRASE_ALIASES = {
+  "kaso assay": "Kasa ahes tu",
+  "kasa ahes": "Kasa ahes tu",
+  "kasa ahes re": "Kasa ahes tu",
+  "kasa ahes ka": "Kasa ahes tu",
+  "ky mhanty": "Kay",
+  "kay mhanty": "Kay",
+  "acha kay": "Acha re",
+  "udya ky tr": "Udya",
+  "kay chalay ka": "Kay chalay",
+  "bhetayla ye re": "Bhetayla ye",
+  "kay karto ka": "Kay karto re",
+  "kay chalay re": "Kay chalay",
+  "kitem zata": "Kitem zata",
+  "vala": "Vala",
+  "oii": "Oii"
+};
+
+const WORD_ALIASES = {
+  "kuth": "kuthe",
+  "kasa": "kasa",
+  "kaso": "kasa",
+  "kay": "kay",
+  "ky": "kay",
+  "mhanty": "mhanto",
+  "mhanto": "mhanto",
+  "bhetuya": "bhetuya",
+  "bhetayla": "bhetayla"
+};
+
+function applyAliases(s) {
+  const norm = normalizeText(s);
+  if (PHRASE_ALIASES[norm]) return PHRASE_ALIASES[norm];
+  const tokens = norm.split(/\s+/).map(w => WORD_ALIASES[w] || w);
+  return tokens.join(' ');
+}
 
 // Levenshtein distance function to measure string similarity
 function levenshteinDistance(a, b) {
@@ -1482,63 +1621,65 @@ function addMessage(sender, text) {
   chatBox.scrollTop = chatBox.scrollHeight;
 }
 
-// Function to get bot reply
-function getBotReply(userText) {
-  const text = userText.trim().toLowerCase().replace(/\s+/g, ' '); // Normalize spaces
+// Image handling removed – text-only bot
 
-  // Try to find exact matching key
-  for (let key in botReplies) {
-    if (text === key.toLowerCase()) {
-      const replies = botReplies[key];
+// Function to get bot reply (smarter matching + custom replies)
+function getBotReply(userText) {
+  const allReplies = getMergedReplies();
+  const text = normalizeText(applyAliases(userText));
+
+  // Fast exact match
+  for (let key in allReplies) {
+    if (text === normalizeText(key)) {
+      const replies = allReplies[key];
       return replies[Math.floor(Math.random() * replies.length)];
     }
   }
 
-  // Try fuzzy matching with Levenshtein distance
+  // Fuzzy match with dynamic threshold based on length
   let bestKey = null;
-  let minDistance = Infinity;
-  const maxDistanceThreshold = 3; // Allow up to 3 edits for a match
-
-  for (let key in botReplies) {
-    const keyLower = key.toLowerCase().replace(/\s+/g, ' ');
-    const distance = levenshteinDistance(text, keyLower);
-    if (distance < minDistance && distance <= maxDistanceThreshold) {
-      minDistance = distance;
+  let bestScore = Infinity;
+  const dynamicThreshold = Math.max(2, Math.ceil(text.length * 0.25));
+  for (let key in allReplies) {
+    const keyNorm = normalizeText(key);
+    const distance = levenshteinDistance(text, keyNorm);
+    if (distance <= dynamicThreshold && distance < bestScore) {
+      bestScore = distance;
       bestKey = key;
     }
   }
-
   if (bestKey) {
-    const replies = botReplies[bestKey];
+    const replies = allReplies[bestKey];
     return replies[Math.floor(Math.random() * replies.length)];
   }
 
-  // If no fuzzy match, look for partial matches with at least two common words
-  const userWords = text.split(/\s+/).filter(word => word.length > 2); // Ignore short words
-  let maxMatches = 0;
-  let bestPartialKey = null;
+  // Token overlap (Jaccard) with typo-tolerant enrichment
+  const userTokens = tokenize(text);
+  let bestJKey = null;
+  let bestJ = 0;
+  for (let key in allReplies) {
+    const j = jaccardSimilarity(userTokens, tokenize(key));
+    if (j > bestJ) {
+      bestJ = j;
+      bestJKey = key;
+    }
+  }
+  if (bestJKey && bestJ >= 0.5) {
+    const replies = allReplies[bestJKey];
+    return replies[Math.floor(Math.random() * replies.length)];
+  }
 
-  for (let key in botReplies) {
-    const keyWords = key.toLowerCase().split(/\s+/);
-    const commonWords = userWords.filter(word => {
-      return keyWords.some(keyWord => {
-        // Allow single-word typos in partial matching
-        return levenshteinDistance(word, keyWord) <= 2; // Allow up to 2 edits per word
-      });
-    });
-    if (commonWords.length >= 2 && commonWords.length > maxMatches) {
-      maxMatches = commonWords.length;
-      bestPartialKey = key;
+  // Substring containment fallback
+  for (let key in allReplies) {
+    const keyNorm = normalizeText(key);
+    if (text.includes(keyNorm) || keyNorm.includes(text)) {
+      const replies = allReplies[key];
+      return replies[Math.floor(Math.random() * replies.length)];
     }
   }
 
-  if (bestPartialKey) {
-    const replies = botReplies[bestPartialKey];
-    return replies[Math.floor(Math.random() * replies.length)];
-  }
-
-  // If no match found
-  return "Kay mhantoy bhau ta maka samjak ny maka yeta tach vichar? 🤔";
+  // Friendly fallback
+  return "Samajla nahi re bhau. Thoda veglya padhatine sangshil ka? (Type 'help' for tips) 🤔";
 }
 
 // Send message
@@ -1548,6 +1689,39 @@ function sendMessage() {
 
   addMessage("user", text);
   userInput.value = "";
+
+  const norm = normalizeText(applyAliases(text));
+
+  // Teach mode: teach: question => reply1 | reply2 | reply3
+  if (text.trim().toLowerCase().startsWith('teach:')) {
+    const teachRaw = text.slice(text.indexOf(':') + 1);
+    const parts = teachRaw.split(/=>/);
+    if (parts.length >= 2) {
+      const key = parts[0].trim();
+      const values = parts[1]
+        .split('|')
+        .map(s => s.trim())
+        .filter(Boolean);
+      if (key && values.length) {
+        const current = loadCustomReplies();
+        current[key] = values;
+        customReplies = current;
+        saveCustomReplies(current);
+        addMessage("bot", `Jhala! Shiklo navin reply for '${key}'. ✅`);
+        return;
+      }
+    }
+    addMessage("bot", "Teach format: teach: your phrase => reply1 | reply2 | reply3");
+    return;
+  }
+
+  // Basic help (Malvani/Konkani)
+  if (norm === 'help' || norm === 'madat' || norm === 'tips' || norm === 'tip' || norm === 'salah' || norm === 'madat kara') {
+    addMessage("bot", "Madat/Tips: 1) Sadhya shabdat message taka. 2) Nove reply shikavpak: 'teach: hi => namaskar | hello'. 3) Spelling jara yogya taka; thoda chukla tari mi olakhto. 4) 'Namaskar', 'Kasa asa', 'Bhetuya' sarkya vakhya try kor.");
+    return;
+  }
+
+  // Image uploads are disabled; only text is handled
 
   setTimeout(() => {
     const reply = getBotReply(text);
